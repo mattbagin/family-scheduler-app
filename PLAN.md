@@ -345,6 +345,8 @@ Chosen 2026-11-22 from the rest of §11 “Later, from the review”. Two branch
 
 **Checks:** `npm test` and `npm run typecheck`; `npm test` with `TZ=America/Toronto`; `node scripts/boot-check.mjs` after a build. A failing test under Toronto time is a real bug: report it, don't paper over it.
 
+**Done 2026-11-22** on `chore/tests-ci` (152 tests, typecheck clean, `node scripts/boot-check.mjs` passes after a build and fails clearly without one). 25 web tests in `web/test/lib.test.ts`, no bugs found in `lib.ts`. Under `TZ=America/Toronto` on Windows one test fails (`server/test/chores.test.ts:109`, migration 007's `start`): SQLite's `date('now', 'localtime')` uses the C runtime, which doesn't understand an IANA `TZ` on Windows and falls back to UTC, so after 7 PM it's already tomorrow. Not an app bug (the server never sets `TZ`), and on Linux SQLite and Node agree. Only CI checks Node 22.18 and Linux. **Next: Step 2**, on a fresh branch from main once this is merged.
+
 ### Step 2. Security (`fix/security`, after Step 1 is merged)
 
 Decided 2026-11-22 by the owner.
