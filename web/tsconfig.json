@@ -8,5 +8,5 @@
     "types": ["vite/client"],
     "paths": { "@shared": ["../shared/src/index.ts"] }
   },
-  "include": ["src", "../shared/src"]
+  "include": ["src", "test", "../shared/src"]
 }
