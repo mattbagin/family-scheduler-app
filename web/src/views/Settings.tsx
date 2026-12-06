@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import {
   addDays, dayLabel, describeRRule, WEEKDAYS, fmtTime, hhmmToMin, MEMBER_AVATARS, MEMBER_COLORS, minutesOf,
   type BackupInfo, type Calendar, type DailyStatus, type CalendarPreview, type Member, type NotifyPrefs, type NudgeSettings, type Place, type Role,
-  type SyncResult,
+  type LogoutOthers, type SyncResult,
 } from '@shared';
 import { api } from '../api.ts';
 import { useAction, useFamily, useNow } from '../context.tsx';
 import { ago, money, relDay } from '../lib.ts';
-import { canInstall, install, installHint, onInstallChange, pushState, turnOffPush, turnOnPush, type PushState } from '../push.ts';
+import { canInstall, pushEndpoint, install, installHint, onInstallChange, pushState, turnOffPush, turnOnPush, type PushState } from '../push.ts';
 import { useBills, useCalendars, useChoreList, useHub, type HubInfo } from '../queries.ts';
 import { ChoreSheet } from '../sheets/ChoreSheet.tsx';
 import { UnlockSheet } from '../sheets/PinPad.tsx';
@@ -766,6 +766,12 @@ function DeviceSection() {
       <div className="row">
         {f.session.elevatedUntil && (
           <button className="icon-btn" onClick={() => act(() => api('/lock', { method: 'POST' }), 'Locked')}>🔒 Lock editing now</button>
+        )}
+        {f.session.kind !== 'hub' && (
+          <button className="icon-btn" onClick={() => act(
+            async () => api<LogoutOthers>('/logout-others', { method: 'POST', body: { keepEndpoint: await pushEndpoint() } }),
+            (r) => r.sessions === 0 ? 'No other devices were signed in.' : `Signed out ${r.sessions} other ${r.sessions === 1 ? 'device' : 'devices'}.`,
+          )}>Sign out my other devices</button>
         )}
         <button className="icon-btn" onClick={async () => { await api('/logout', { method: 'POST' }); qc.clear(); qc.invalidateQueries(); }}>
           {f.session.kind === 'hub' ? 'Sign out of the hub' : 'Switch person or set up as the family hub'}

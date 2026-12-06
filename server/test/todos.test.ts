@@ -46,7 +46,7 @@ describe('to-dos', () => {
     const [alex, , kit] = members;
     const mine = (await app.inject({ method: 'POST', url: '/api/todos', cookies: adult, payload: { text: 'Tidy room', assigneeId: kit.id, due: today } })).json<Todo>();
     const theirs = (await app.inject({ method: 'POST', url: '/api/todos', cookies: adult, payload: { text: 'Taxes', assigneeId: alex.id } })).json<Todo>();
-    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id } }));
+    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id, parentId: members[0].id, pin: '2468' } }));
     const patch = (t: Todo, payload: object) => app.inject({ method: 'PATCH', url: `/api/todos/${t.id}`, cookies: kid, payload });
 
     expect((await patch(mine, { done: true })).statusCode).toBe(200);
@@ -100,7 +100,7 @@ describe('prep', () => {
     ]);
 
     // The kid going can tick the bring note as packed, for that day only.
-    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id } }));
+    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id, parentId: members[0].id, pin: '2468' } }));
     const pack = (cookies: Record<string, string>, date: string) =>
       app.inject({ method: 'PUT', url: `/api/events/${ev.id}/packed/${date}`, cookies, payload: { packed: true } });
     expect((await pack(kid, tomorrow)).statusCode).toBe(200);
@@ -110,7 +110,7 @@ describe('prep', () => {
 
     // Someone not going can't, on their own device; and there's no swim lesson yesterday.
     await app.inject({ method: 'PATCH', url: `/api/members/${robin.id}`, cookies: adult, payload: { role: 'kid', pin: null } });
-    const robinKid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: robin.id } }));
+    const robinKid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: robin.id, parentId: members[0].id, pin: '2468' } }));
     expect((await pack(robinKid, tomorrow)).statusCode).toBe(403);
     expect((await pack(adult, addDays(today, -1))).statusCode).toBe(400);
   });

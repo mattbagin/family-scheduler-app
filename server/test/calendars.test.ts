@@ -171,7 +171,7 @@ describe('calendar subscriptions', () => {
     expect((await app.inject({ method: 'POST', url: '/api/calendars', cookies: adult, payload: body })).statusCode).toBe(201);
     expect((await app.inject({ method: 'POST', url: '/api/calendars', cookies: adult, payload: body })).statusCode).toBe(409);
 
-    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: members[2].id } }));
+    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: members[2].id, parentId: members[0].id, pin: '2468' } }));
     const seen = (await app.inject({ url: '/api/calendars', cookies: kid })).json<Calendar[]>();
     expect(seen[0]).toMatchObject({ name: 'Soccer club', url: null });
     expect((await app.inject({ method: 'POST', url: '/api/calendars', cookies: kid, payload: body })).statusCode).toBe(403);

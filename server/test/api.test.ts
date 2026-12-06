@@ -29,7 +29,7 @@ describe('setup and sign-in', () => {
     const [alex, , kit] = members;
     expect((await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: alex.id, pin: '0000' } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: alex.id, pin: '2468' } })).statusCode).toBe(200);
-    const kid = await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id } });
+    const kid = await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id, parentId: members[0].id, pin: '2468' } });
     expect(kid.json()).toMatchObject({ kind: 'member', memberId: kit.id, canEdit: false });
   });
 
@@ -127,7 +127,7 @@ describe('plans and chores', () => {
     const vacuum = (await add('Vacuum floor', kit.id)).json();
     expect(vacuum.icon).toBe('🧹');
 
-    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id } }));
+    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id, parentId: members[0].id, pin: '2468' } }));
     const [plans] = [(await app.inject({ url: '/api/plans', cookies: kid })).json<Plan[]>()];
     const turkey = plans[0].tasks.find((t) => t.text === 'Cook the turkey')!;
     expect((await app.inject({ method: 'PATCH', url: `/api/tasks/${turkey.id}`, cookies: kid, payload: { done: true } })).statusCode).toBe(403);
