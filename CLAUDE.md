@@ -13,7 +13,7 @@ npm run build       # web -> web/dist; `npm start` then serves everything on :80
 node scripts/boot-check.mjs   # after a build: boots the app on a temporary database and checks it answers
 ```
 
-CI (`.github/workflows/ci.yml`) runs Node 22.18 in UTC and Node 24 in `TZ=America/Toronto`, each with typecheck, tests, build and the boot check.
+CI (`.github/workflows/ci.yml`) runs one job, named `check` (the required status on `main`), on Node 22.18, the oldest supported, with `TZ=America/Toronto`: typecheck, tests, build and the boot check.
 
 Run a single test file with `npx vitest run server/test/calendars.test.ts`. Before calling work done, run both `npm test` and `npm run typecheck`.
 
