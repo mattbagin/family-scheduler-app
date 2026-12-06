@@ -6,11 +6,14 @@ A self-hosted family calendar hub: shared tablet "hub", parents' phones, and a p
 
 ```sh
 npm install
-npm test            # Vitest: shared/test and server/test
+npm test            # Vitest: shared/test, server/test and web/test (pure helpers only, no DOM)
 npm run typecheck   # tsc for shared, server, web (all noEmit)
 npm run dev         # API on :8080 + Vite on :5173 (proxies /api and the websocket)
 npm run build       # web -> web/dist; `npm start` then serves everything on :8080
+node scripts/boot-check.mjs   # after a build: boots the app on a temporary database and checks it answers
 ```
+
+CI (`.github/workflows/ci.yml`) runs Node 22.18 in UTC and Node 24 in `TZ=America/Toronto`, each with typecheck, tests, build and the boot check.
 
 Run a single test file with `npx vitest run server/test/calendars.test.ts`. Before calling work done, run both `npm test` and `npm run typecheck`.
 

@@ -330,3 +330,34 @@ Chosen 2026-11-21 from the **Smaller** list in §11 “Later, from the review”
 **Checks:** `npm test`, `npm run typecheck`; browser-checker: a new plan's sheet never shows “removed”; the page makes no request to fonts.googleapis.com / fonts.gstatic.com and `document.fonts` reports Fredoka and Figtree loaded; Tab focus lands on the confirm button after “Remove” and back on “Remove” after “Keep it”; clocks still tick (Today's time advances); only one `id="set-family"` in Settings.
 
 **Done 2026-11-21** on `chore/review-polish` (reviewed, minor findings only; 129 tests, typecheck clean; `scripts/check-review-polish.py` passes at phone and desktop: new plan from an event and from quick add never shows “removed”, a removed plan closes the sheet, Today and ambient clocks advance and agree, no console errors, no Google font requests). As planned. Fonts: `web/public/fonts/fredoka.woff2` (30 KB, weights 300–700, the same range Google served before) and `figtree.woff2` (20 KB, 300–900), latin subset. Not checked: a plan removed from another screen while its sheet is open. The rest of §11's “Later” list (security, tests and CI) is still open and needs the owner to choose.
+
+## 14. Next: tests and CI, then security
+
+Chosen 2026-11-22 from the rest of §11 “Later, from the review”. Two branches, each from main; the second is cut after the first is merged. Not doing: the login lockout (in memory, flat), left as it is by the owner.
+
+### Step 1. Tests and CI (`chore/tests-ci`)
+
+| # | What | Fix | Owner |
+|---|---|---|---|
+| a | No web tests. | `web/test/lib.test.ts` for the pure helpers in `web/src/lib.ts` (`personItems`, `dueLabel`, `relDay`, `shortWeekday`, `money`, `sleepsWord`, `ago`). Node environment, no jsdom, no new package. `vitest.config.ts`: add `web/test/**/*.test.ts` to `include` and the `@shared` alias (same as `web/vite.config.ts`). `web/tsconfig.json`: include `test` so the tests are typechecked. | test-writer |
+| b | CI runs only Node 24 in UTC. | `.github/workflows/ci.yml`: a matrix of two jobs, `{ node: '22.18', tz: UTC }` and `{ node: 24, tz: America/Toronto }`, with `TZ` set for every step. | backend-coder |
+| c | Nothing checks that the built app starts. | `scripts/boot-check.mjs` (no dependencies): starts `server/src/index.ts` on a new temporary database and a free port, polls `GET /api/bootstrap` for up to 20 s, checks it returns 200 with `needsSetup: true`, checks `GET /` returns the built `index.html`, then stops the server and exits 0 (or prints why and exits 1). CI runs it after `npm run build`. Works on Windows too. | backend-coder |
+
+**Checks:** `npm test` and `npm run typecheck`; `npm test` with `TZ=America/Toronto`; `node scripts/boot-check.mjs` after a build. A failing test under Toronto time is a real bug: report it, don't paper over it.
+
+**Done 2026-11-22** on `chore/tests-ci` (152 tests, typecheck clean, `node scripts/boot-check.mjs` passes after a build and fails clearly without one). 25 web tests in `web/test/lib.test.ts`, no bugs found in `lib.ts`. Under `TZ=America/Toronto` on Windows one test fails (`server/test/chores.test.ts:109`, migration 007's `start`): SQLite's `date('now', 'localtime')` uses the C runtime, which doesn't understand an IANA `TZ` on Windows and falls back to UTC, so after 7 PM it's already tomorrow. Not an app bug (the server never sets `TZ`), and on Linux SQLite and Node agree. Only CI checks Node 22.18 and Linux. **Next: Step 2**, on a fresh branch from main once this is merged.
+
+### Step 2. Security (`fix/security`, after Step 1 is merged)
+
+Decided 2026-11-22 by the owner.
+
+| # | Problem | Fix | Owner |
+|---|---|---|---|
+| a | A kid with no PIN can be signed in from any device on the Wi-Fi by tapping their name. | `POST /api/login` for a kid with no PIN needs `parentId` + `pin` (a parent's PIN, checked with `verifyPin` on the parent's row); the session is still the kid's. Without them: 400 `parent_pin`, “A parent needs to confirm with their PIN”. Kids with a PIN sign in with their own as now. Web (`views/SignIn.tsx`): tapping a kid with no PIN shows the parent picker (like **Family hub**) and then the parent's PinPad, with a line saying a parent confirms once and the device stays signed in. | backend-coder, frontend-coder |
+| b | `/api/bootstrap` sends daily statuses to signed-out devices. | When `req.auth` is null, members go out with `statuses: []` (names, faces and colours are still needed for the sign-in screen). | backend-coder |
+| c | Sessions last 400 days. | Migration `009_session_seen.sql`: `sessions.last_seen_at INTEGER` (ms), filled from `created_at`. A session not used for 90 days is gone: `loadAuth` deletes it and returns null. Using it moves `last_seen_at` forward, written at most once an hour, and then the cookie is set again with `maxAge` 90 days (so the cookie slides too). Startup deletes expired rows. One constant `SESSION_DAYS = 90` in `auth.ts`. | backend-coder |
+| d | No “sign out everywhere”. | `POST /api/logout-others { keepEndpoint?: string }` (`requireAuth`, member sessions only; the hub gets 400 `hub`): deletes the caller's other `member` sessions and their push subscriptions except `keepEndpoint` (this device's, so a lost phone stops getting nudges). Returns `{ sessions: number, pushes: number }`. Web: a **Sign out my other devices** button next to **Sign out** in Settings (`Settings.tsx:770`), shown for member sessions, sending this device's push endpoint if it has one, then a toast (“Signed out 2 other devices.”). The hub and other people's devices stay signed in. | backend-coder, frontend-coder |
+
+**Contract:** `LoginBody` gains `parentId?: number`; the new route above. No new live topic. Tests: pinless kid without and with a parent PIN, wrong parent PIN counts toward that parent's lockout; signed-out bootstrap has no statuses; a session idle 91 days is refused and its row gone, a used one slides; logout-others keeps the caller's session, the hub's and the other parent's, and keeps `keepEndpoint`.
+
+**Checks:** `npm test`, `npm run typecheck`; browser-checker: pinless kid sign-in asks for a parent PIN and then shows kid's screens; **Sign out my other devices** signs out a second browser context but not the first.
