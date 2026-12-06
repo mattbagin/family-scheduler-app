@@ -28,7 +28,9 @@ For development, `npm run dev` runs the API on :8080 and Vite on http://localhos
 ## How sign-in works
 
 - **Parents** sign in with a 4–8 digit PIN and can change everything.
-- **Kids** tap their face. They can see everything and tick off their own jobs.
+- **Kids** tap their face. They can see everything and tick off their own jobs. A kid with a PIN signs in with it. A kid without one needs a parent to confirm once, with the parent’s PIN, on each new device; after that the device stays signed in.
+- **Staying signed in:** a signed-in device stays signed in while it’s used, and is signed out after 90 days unused.
+- **Lost phone:** in Settings, **Sign out my other devices** signs you out everywhere except the device you’re on, and stops notifications to the others. The hub and other people’s devices stay signed in.
 - **Family hub** is for the shared tablet. A parent sets it up once with their PIN. Anyone can use it to view and tick off jobs, and a parent's PIN unlocks editing for 10 minutes.
 
 Every change is pushed live to every open screen.

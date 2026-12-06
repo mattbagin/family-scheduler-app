@@ -27,6 +27,16 @@ export async function pushState(): Promise<PushState> {
   return sub ? 'on' : 'off';
 }
 
+/** This device's push endpoint, or undefined when it has none (or can't have one). */
+export async function pushEndpoint(): Promise<string | undefined> {
+  try {
+    if (!isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return undefined;
+    return (await (await registration()).pushManager.getSubscription())?.endpoint;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A short name for the device, so parents can tell their phones apart. */
 function deviceLabel(): string {
   const ua = navigator.userAgent;

@@ -40,7 +40,7 @@ describe('chores', () => {
 
     const tick = (c: Chore, date: string, payload: object, cookies = adult) =>
       app.inject({ method: 'PUT', url: `/api/chores/${c.id}/done/${date}`, cookies, payload });
-    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id } }));
+    const kid = sessionFrom(await app.inject({ method: 'POST', url: '/api/login', payload: { memberId: kit.id, parentId: members[0].id, pin: '2468' } }));
     expect((await tick(teeth, today, { done: true, memberId: kit.id }, kid)).statusCode).toBe(200);
     expect((await tick(teeth, today, { done: true, memberId: alex.id }, kid)).statusCode).toBe(403);
     expect((await tick(teeth, today, { done: true })).json().message).toMatch(/^memberId:/);

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { hhmmToMin, ymd, type Bootstrap, type DailyStatus } from '../../../shared/src/index.ts';
+import { hhmmToMin, ymd, type Bootstrap, type DailyStatus, type LoginBody, type LogoutOthers } from '../../../shared/src/index.ts';
 import {
-  createSession, hashPin, loadAuth, requireAuth, requireEditor, SESSION_COOKIE, sessionInfo, UNLOCK_MS, verifyPin,
+  createSession, hashPin, loadAuth, requireAuth, requireEditor, SESSION_COOKIE, SESSION_DAYS, sessionInfo, UNLOCK_MS, verifyPin,
 } from '../auth.ts';
 import type { Ctx } from '../context.ts';
 import { get, getSetting, run, setSetting, tx } from '../db.ts';
@@ -36,7 +36,7 @@ export const memberSchema = {
 };
 
 const setCookie = (reply: FastifyReply, token: string) =>
-  reply.setCookie(SESSION_COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 400 });
+  reply.setCookie(SESSION_COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * SESSION_DAYS });
 
 export function memberRoutes(app: FastifyInstance, { db, changed }: Ctx) {
   const memberCount = () => get<{ n: number }>(db, 'SELECT count(*) AS n FROM members')!.n;
@@ -47,7 +47,8 @@ export function memberRoutes(app: FastifyInstance, { db, changed }: Ctx) {
     needsSetup: memberCount() === 0,
     familyName: getSetting(db, 'familyName', 'Our family'),
     session: req.auth ? sessionInfo(req.auth) : null,
-    members: req.auth || memberCount() ? listMembers(db) : [],
+    // Signed-out devices need names, faces and colours for the sign-in screen, but not statuses.
+    members: req.auth ? listMembers(db) : listMembers(db).map((m) => ({ ...m, statuses: [] })),
   }));
 
   // First run: create the family (or load the sample family) and sign in as the first parent.
@@ -79,11 +80,18 @@ export function memberRoutes(app: FastifyInstance, { db, changed }: Ctx) {
   });
 
   app.post('/api/login', async (req, reply) => {
-    const b = (req.body ?? {}) as { memberId?: unknown; pin?: unknown; asHub?: unknown };
+    const b = (req.body ?? {}) as LoginBody;
     const row = getMemberRow(db, v.int(1)(b.memberId, 'memberId'));
     const asHub = b.asHub === true;
     if (asHub && row.role !== 'adult') throw badRequest('Only a parent can set up the family hub');
     if (row.role === 'adult' || row.pin_hash) verifyPin(db, row, b.pin);
+    else {
+      // A kid with no PIN: a parent confirms once, with their own PIN.
+      if (b.parentId == null || b.pin == null) throw new HttpError(400, 'parent_pin', 'A parent needs to confirm with their PIN');
+      const parent = getMemberRow(db, v.int(1)(b.parentId, 'parentId'));
+      if (parent.role !== 'adult') throw badRequest('parentId: must be a parent');
+      verifyPin(db, parent, b.pin);
+    }
     const token = createSession(db, asHub ? 'hub' : 'member', asHub ? null : row.id);
     setCookie(reply, token);
     return sessionInfo(loadAuth(db, token)!);
@@ -93,6 +101,18 @@ export function memberRoutes(app: FastifyInstance, { db, changed }: Ctx) {
     if (req.auth) run(db, 'DELETE FROM sessions WHERE token = ?', req.auth.token);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return reply.status(204).send();
+  });
+
+  // Sign out this person's other devices; push subscriptions go too, except this device's.
+  app.post('/api/logout-others', async (req): Promise<LogoutOthers> => {
+    const a = requireAuth(req);
+    if (a.kind !== 'member' || !a.member) throw new HttpError(400, 'hub', 'The hub has no other devices to sign out');
+    const keep = (req.body as { keepEndpoint?: unknown } | null)?.keepEndpoint;
+    if (keep != null && typeof keep !== 'string') throw badRequest('keepEndpoint: must be text');
+    const sessions = run(db, "DELETE FROM sessions WHERE member_id = ? AND kind = 'member' AND token != ?", a.member.id, a.token).changes;
+    const pushes = run(db, 'DELETE FROM push_subscriptions WHERE member_id = ? AND endpoint != ?', a.member.id, keep ?? '').changes;
+    if (pushes) changed('nudges');
+    return { sessions, pushes };
   });
 
   // A parent's PIN unlocks editing on the hub (or a kid's device) for a few minutes.

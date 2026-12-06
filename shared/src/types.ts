@@ -135,6 +135,19 @@ export interface SessionInfo {
   elevatedUntil: number | null;
 }
 
+export interface LoginBody {
+  memberId: number;
+  pin?: string;
+  asHub?: boolean;
+  /** A kid with no PIN signs in with a parent's confirmation: the parent's id, and `pin` is theirs. */
+  parentId?: number;
+}
+
+export interface LogoutOthers {
+  sessions: number;
+  pushes: number;
+}
+
 export interface Bootstrap {
   needsSetup: boolean;
   familyName: string;

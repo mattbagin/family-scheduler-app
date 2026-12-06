@@ -6,6 +6,10 @@ import { HttpError } from './http.ts';
 import { toMember, type MemberRow } from './repo.ts';
 
 export const SESSION_COOKIE = 'hb_session';
+/** A session not used for this many days is gone. */
+export const SESSION_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEEN_EVERY_MS = 60 * 60 * 1000;
 /** How long a parent's PIN unlock lasts on the hub or a kid's device. */
 export const UNLOCK_MS = 10 * 60 * 1000;
 
@@ -16,6 +20,8 @@ export interface Auth {
   elevatedUntil: number | null;
   /** The parent whose PIN unlocked this session. */
   elevatedBy: number | null;
+  /** True when last_seen_at just moved forward, so the cookie should be set again. */
+  slid?: boolean;
 }
 
 declare module 'fastify' {
@@ -59,18 +65,30 @@ export function verifyPin(db: Db, row: MemberRow, pin: unknown) {
 
 export function createSession(db: Db, kind: 'member' | 'hub', memberId: number | null): string {
   const token = randomBytes(24).toString('base64url');
-  run(db, 'INSERT INTO sessions (token, kind, member_id, created_at) VALUES (?, ?, ?, ?)', token, kind, memberId, new Date().toISOString());
+  run(db, 'INSERT INTO sessions (token, kind, member_id, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)', token, kind, memberId, new Date().toISOString(), Date.now());
   return token;
 }
 
+/** Delete sessions idle past SESSION_DAYS (run at startup). */
+export function purgeSessions(db: Db) {
+  run(db, 'DELETE FROM sessions WHERE last_seen_at < ?', Date.now() - SESSION_DAYS * DAY_MS);
+}
+
 export function loadAuth(db: Db, token: string): Auth | null {
-  const s = get<{ kind: 'member' | 'hub'; member_id: number | null; elevated_until: number | null; elevated_by: number | null }>(
-    db, 'SELECT kind, member_id, elevated_until, elevated_by FROM sessions WHERE token = ?', token,
+  const s = get<{ kind: 'member' | 'hub'; member_id: number | null; elevated_until: number | null; elevated_by: number | null; last_seen_at: number }>(
+    db, 'SELECT kind, member_id, elevated_until, elevated_by, last_seen_at FROM sessions WHERE token = ?', token,
   );
   if (!s) return null;
+  const now = Date.now();
+  if (now - s.last_seen_at > SESSION_DAYS * DAY_MS) {
+    run(db, 'DELETE FROM sessions WHERE token = ?', token);
+    return null;
+  }
+  const slid = now - s.last_seen_at > SEEN_EVERY_MS;
+  if (slid) run(db, 'UPDATE sessions SET last_seen_at = ? WHERE token = ?', now, token);
   const row = s.member_id ? get<MemberRow>(db, 'SELECT * FROM members WHERE id = ?', s.member_id) : undefined;
   if (s.kind === 'member' && !row) return null;
-  return { token, kind: s.kind, member: row ? toMember(row) : null, elevatedUntil: s.elevated_until, elevatedBy: (s.elevated_until ?? 0) > Date.now() ? s.elevated_by : null };
+  return { token, kind: s.kind, member: row ? toMember(row) : null, elevatedUntil: s.elevated_until, elevatedBy: (s.elevated_until ?? 0) > now ? s.elevated_by : null, slid };
 }
 
 export function canEdit(a: Auth | null): boolean {

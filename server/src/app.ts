@@ -5,7 +5,7 @@ import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyError } from 'fastify';
 import type { LiveTopic } from '../../shared/src/index.ts';
-import { loadAuth, SESSION_COOKIE } from './auth.ts';
+import { loadAuth, purgeSessions, SESSION_COOKIE, SESSION_DAYS } from './auth.ts';
 import { startBackups, type BackupOptions } from './backup.ts';
 import type { Ctx } from './context.ts';
 import type { Db } from './db.ts';
@@ -63,9 +63,11 @@ export async function buildApp({ db, webDist, logger = false, pollFeeds = false,
   const ctx: Ctx = { db, changed: (...topics: LiveTopic[]) => live.broadcast(topics) };
 
   app.decorateRequest('auth', null);
-  app.addHook('onRequest', async (req) => {
+  purgeSessions(db);
+  app.addHook('onRequest', async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE];
     req.auth = token ? loadAuth(db, token) : null;
+    if (req.auth?.slid) reply.setCookie(SESSION_COOKIE, req.auth.token, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * SESSION_DAYS });
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {

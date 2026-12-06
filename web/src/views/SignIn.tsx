@@ -9,32 +9,38 @@ import { Avatar, pc } from '../ui.tsx';
 export function Login({ boot }: { boot: Bootstrap }) {
   const qc = useQueryClient();
   const [who, setWho] = useState<Member | null>(null);
+  const [kid, setKid] = useState<Member | null>(null); // a kid with no PIN, waiting for a parent
   const [asHub, setAsHub] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const adults = boot.members.filter((m) => m.role === 'adult');
 
-  const login = async (m: Member, pin?: string, hub = false) => {
+  const login = async (m: Member, pin?: string, hub = false, parentId?: number) => {
     try {
-      await api('/login', { method: 'POST', body: { memberId: m.id, pin, asHub: hub } });
+      await api('/login', { method: 'POST', body: { memberId: m.id, pin, asHub: hub, parentId } });
       await qc.invalidateQueries();
       return null;
     } catch (e) {
       return errorText(e);
     }
   };
-  const pick = async (m: Member) => {
-    setError(null);
-    if (m.role === 'adult' || m.hasPin) setWho(m);
-    else setError(await login(m));
-  };
+  const pick = (m: Member) => (m.role === 'adult' || m.hasPin ? setWho(m) : setKid(m));
 
   return (
     <div className="center-page">
       <div className="welcome">
         {who ? (
           <>
-            <PinPad member={who} onSubmit={(pin) => login(who, pin, asHub)} />
-            <button className="link-btn" onClick={() => { setWho(null); setAsHub(false); }}>← Someone else</button>
+            {kid && <p className="note">Confirming for {kid.name}</p>}
+            <PinPad member={who} onSubmit={(pin) => (kid ? login(kid, pin, false, who.id) : login(who, pin, asHub))} />
+            <button className="link-btn" onClick={() => { setWho(null); setKid(null); setAsHub(false); }}>← Someone else</button>
+          </>
+        ) : kid ? (
+          <>
+            <h1>A parent, please</h1>
+            <p className="note">A parent confirms with their PIN once, and this device stays signed in as {kid.name}.</p>
+            <div className="profile-grid">
+              {adults.map((m) => <button key={m.id} className="profile" style={pc(m.color)} onClick={() => setWho(m)}><Avatar m={m} />{m.name}</button>)}
+            </div>
+            <button className="link-btn" onClick={() => setKid(null)}>← Back</button>
           </>
         ) : asHub ? (
           <>
@@ -52,7 +58,6 @@ export function Login({ boot }: { boot: Bootstrap }) {
               {boot.members.map((m) => <button key={m.id} className="profile" style={pc(m.color)} onClick={() => pick(m)}><Avatar m={m} />{m.name}</button>)}
               <button className="profile hub" onClick={() => setAsHub(true)}><span className="avatar">🏡</span>Family hub</button>
             </div>
-            {error && <div className="error" role="alert">{error}</div>}
             <p className="note">Pick <b>Family hub</b> on the shared tablet or laptop in the kitchen.</p>
           </>
         )}
