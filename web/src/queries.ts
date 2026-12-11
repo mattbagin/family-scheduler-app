@@ -100,8 +100,9 @@ export function useLiveSync(enabled: boolean): boolean {
         if (msg.type !== 'changed') return;
         for (const t of msg.topics ?? []) for (const key of TOPIC_KEYS[t] ?? []) qc.invalidateQueries({ queryKey: key });
       };
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         if (stopped) return;
+        if (e.code === 4401) qc.invalidateQueries({ queryKey: ['bootstrap'] }); // signed out elsewhere: show sign-in
         setConnected(false);
         retry++;
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(retry, 5)));
