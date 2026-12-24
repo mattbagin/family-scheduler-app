@@ -74,6 +74,11 @@ export function purgeSessions(db: Db) {
   run(db, 'DELETE FROM sessions WHERE last_seen_at < ?', Date.now() - SESSION_DAYS * DAY_MS);
 }
 
+/** Read-only: is this session still there and unexpired? (Doesn't slide it.) */
+export function sessionLive(db: Db, token: string): boolean {
+  return !!get(db, 'SELECT 1 FROM sessions WHERE token = ? AND last_seen_at >= ?', token, Date.now() - SESSION_DAYS * DAY_MS);
+}
+
 export function loadAuth(db: Db, token: string): Auth | null {
   const s = get<{ kind: 'member' | 'hub'; member_id: number | null; elevated_until: number | null; elevated_by: number | null; last_seen_at: number }>(
     db, 'SELECT kind, member_id, elevated_until, elevated_by, last_seen_at FROM sessions WHERE token = ?', token,

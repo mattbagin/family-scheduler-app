@@ -5,7 +5,7 @@ import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyError } from 'fastify';
 import type { LiveTopic } from '../../shared/src/index.ts';
-import { loadAuth, purgeSessions, SESSION_COOKIE, SESSION_DAYS } from './auth.ts';
+import { loadAuth, purgeSessions, sessionLive, SESSION_COOKIE, SESSION_DAYS } from './auth.ts';
 import { startBackups, type BackupOptions } from './backup.ts';
 import type { Ctx } from './context.ts';
 import type { Db } from './db.ts';
@@ -57,7 +57,7 @@ export async function buildApp({ db, webDist, logger = false, pollFeeds = false,
   } catch {
     // no built web app: stay 'dev'
   }
-  const live = new LiveHub(build);
+  const live = new LiveHub(build, (token) => sessionLive(db, token));
   const heartbeat = setInterval(() => live.ping(), pingMs);
   app.addHook('onClose', async () => clearInterval(heartbeat));
   const ctx: Ctx = { db, changed: (...topics: LiveTopic[]) => live.broadcast(topics) };
@@ -82,7 +82,7 @@ export async function buildApp({ db, webDist, logger = false, pollFeeds = false,
       socket.close(4401, 'Sign in first');
       return;
     }
-    live.add(socket);
+    live.add(socket, req.auth.token);
   });
   app.get('/api/health', async () => ({ ok: true, liveClients: live.size }));
 

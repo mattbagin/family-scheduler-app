@@ -4,22 +4,25 @@ interface Socket {
   readyState: number;
   send(data: string): void;
   on(event: 'close', cb: () => void): void;
+  close(code?: number, reason?: string): void;
 }
 
 const OPEN = 1;
 
 /** Pushes "this changed" notices to every open screen so the hub, phones and laptops stay in sync. */
 export class LiveHub {
-  private sockets = new Set<Socket>();
+  private sockets = new Map<Socket, string>();
 
   /** `build` identifies the served web build, so a screen can reload when it changes. */
   private build: string;
-  constructor(build = 'dev') {
+  private isLive: (token: string) => boolean;
+  constructor(build = 'dev', isLive: (token: string) => boolean = () => true) {
     this.build = build;
+    this.isLive = isLive;
   }
 
-  add(socket: Socket) {
-    this.sockets.add(socket);
+  add(socket: Socket, token: string) {
+    this.sockets.set(socket, token);
     socket.on('close', () => this.sockets.delete(socket));
     socket.send(JSON.stringify({ type: 'hello', build: this.build }));
   }
@@ -40,7 +43,15 @@ export class LiveHub {
 
   private send(msg: object) {
     const text = JSON.stringify(msg);
-    for (const s of this.sockets) if (s.readyState === OPEN) s.send(text);
+    for (const [s, token] of this.sockets) {
+      if (s.readyState !== OPEN) continue;
+      if (!this.isLive(token)) {
+        s.close(4401, 'Signed out');
+        this.sockets.delete(s);
+        continue;
+      }
+      s.send(text);
+    }
   }
 
   get size() {
